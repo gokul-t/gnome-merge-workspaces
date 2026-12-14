@@ -6,8 +6,8 @@ with one reversible shortcut.
 
 GNOME has no such toggle and no API a shell script could drive on Wayland, so
 this is a small GNOME Shell extension (≈200 lines of GJS). It owns no keybinding
-of its own; the shortcut is a normal GNOME custom shortcut, so it can be rebound
-from **Settings → Keyboard** without touching the code.
+of its own: the shortcut is a normal GNOME custom shortcut, so you can rebind it
+from Settings or drive it from your own remapper.
 
 ```
   before            merged            restored
@@ -41,50 +41,92 @@ Wayland.
 ```sh
 ghq get https://github.com/gokul-t/gnome-merge-workspaces
 cd "$(ghq root)/github.com/gokul-t/gnome-merge-workspaces"
-./install.sh                      # or: BINDING='<Super>w' ./install.sh
+./install.sh
 ```
 
 `install.sh` symlinks `extension/` into
-`~/.local/share/gnome-shell/extensions/merge-workspaces@gokult`, enables it, and
-registers the shortcut without touching shortcuts you already have.
+`~/.local/share/gnome-shell/extensions/merge-workspaces@gokult`, links the
+`merge-workspaces` helper into `~/.local/bin`, registers a shortcut and enables
+the extension.
 
 **Log out and back in once.** A Wayland session cannot reload GNOME Shell in
 place, so a brand new extension directory is only picked up by a fresh shell.
-The extension is already marked enabled, so `Super+M` works straight after the
-next login.
+The extension is already marked enabled, so the shortcut works after the next
+login.
 
-### Rebind it
+### Choose the shortcut
 
-**Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts →
-Merge workspaces**. The key is a plain custom shortcut that runs
-`gdbus`, so nothing needs rebuilding.
+`Super+M` is the default. Pick your own while installing — re-running `install.sh`
+just updates the binding:
+
+```sh
+./install.sh --binding '<Super>w'
+./install.sh --binding '<Super><Shift>j'
+./install.sh --binding '<Control><Alt>m'
+```
+
+GNOME accepts the usual accelerator syntax: `<Super>`, `<Shift>`, `<Control>`,
+`<Alt>`, plus a key name such as `w`, `j`, `F5`, `space`, `comma`, `Page_Down`.
+
+Or skip the GNOME shortcut entirely and bind it wherever you like:
+
+```sh
+./install.sh --no-binding     # removes any shortcut this script registered
+```
+
+Afterwards you can always change it in **Settings → Keyboard → View and
+Customize Shortcuts → Custom Shortcuts → Merge workspaces**, and `--no-cli`
+skips the `~/.local/bin` helper if you do not want it.
+
+### Bind it from xremap
+
+The `merge-workspaces` helper exists so a remapper can call it as a single
+command — no quoting of a long `gdbus` line:
+
+```yaml
+keymap:
+  - name: Workspace merge
+    remap:
+      Super-M: { exec: merge-workspaces }
+```
+
+Leave out `application:` to make it global; adding it would only fire while that
+application has focus. xremap older than 0.10 spells it
+`launch: ["merge-workspaces"]`.
+
+Install with `--no-binding` if you bind it here, so the key is not registered
+both in xremap and as a GNOME shortcut.
+
+If `~/.local/bin` is not in the `PATH` that xremap sees, use the absolute path
+`~/.local/bin/merge-workspaces`.
 
 ## Use
 
 | Situation | What to do |
 |---|---|
-| Editor on workspace 1, terminal on workspace 3, need both | press `Super+M`, drag the terminal next to the editor (or `Ctrl+Super+h`/`l`, or your tiling extension) |
-| Done pairing | press `Super+M` again — everything returns |
+| Editor on workspace 1, terminal on workspace 3, need both | press the shortcut, drag the terminal next to the editor (or `Ctrl+Super+h`/`l`, or your tiling extension) |
+| Done pairing | press the shortcut again — everything returns |
 | One window only | `Super+Shift+Page_Up` / `Page_Down` moves just that window; no merge needed |
 
-## D-Bus interface
-
-The extension exports one object on the session bus, which is what the shortcut
-calls. Handy for scripts and debugging:
+## Command line and D-Bus
 
 ```sh
-# toggle merge / restore
+merge-workspaces            # toggle merge / restore
+merge-workspaces merge      # merge only
+merge-workspaces restore    # restore only
+merge-workspaces state      # JSON inventory: workspaces, windows, snapshot
+```
+
+The helper is a thin wrapper around the extension's one D-Bus object, which you
+can also call directly:
+
+```sh
 gdbus call --session --dest org.gnome.Shell \
   --object-path /org/gnome/Shell/Extensions/MergeWorkspaces \
   --method org.gnome.Shell.Extensions.MergeWorkspaces.Toggle
-
-# explicit variants
-gdbus call ... --method org.gnome.Shell.Extensions.MergeWorkspaces.Merge
-gdbus call ... --method org.gnome.Shell.Extensions.MergeWorkspaces.Restore
-
-# JSON inventory: workspaces, their windows, and the tracked snapshot
-gdbus call ... --method org.gnome.Shell.Extensions.MergeWorkspaces.GetState
 ```
+
+Methods: `Toggle`, `Merge`, `Restore`, `GetState`.
 
 ## Caveats
 

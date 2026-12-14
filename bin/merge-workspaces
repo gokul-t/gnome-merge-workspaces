@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# Toggle the workspace merge from anywhere: shells, scripts, xremap, sxhkd,
+# GNOME custom shortcuts.
+#
+#   merge-workspaces            # toggle merge / restore
+#   merge-workspaces merge      # merge only
+#   merge-workspaces restore    # restore only
+#   merge-workspaces state      # JSON inventory, handy for debugging
+#
+set -eu
+
+action=${1:-toggle}
+case "$action" in
+    toggle) method=Toggle ;;
+    merge) method=Merge ;;
+    restore) method=Restore ;;
+    state) method=GetState ;;
+    *)
+        echo "usage: merge-workspaces [toggle|merge|restore|state]" >&2
+        exit 2
+        ;;
+esac
+
+exec gdbus call --session \
+    --dest org.gnome.Shell \
+    --object-path /org/gnome/Shell/Extensions/MergeWorkspaces \
+    --method "org.gnome.Shell.Extensions.MergeWorkspaces.$method"
