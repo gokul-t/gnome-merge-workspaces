@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 
 import {
     collect, describe, findWindow, mergeOnto, restoreAll,
@@ -17,7 +18,7 @@ class FakeWindow {
 
     get_id() { return this.id; }
     get_frame_rect() { return {...this.rect}; }
-    // mutter 51: get_maximized() was removed in favour of the flags bitmask.
+    // mutter 49 replaced get_maximized() with this flags bitmask.
     get_maximize_flags() { return this.maximized ? 3 : 0; }
     is_fullscreen() { return this.fullscreen; }
     get_workspace() { return this.workspace; }
@@ -29,17 +30,9 @@ class FakeWindow {
     }
 }
 
-// Shells before mutter 51 only expose the old API; a window that has no
-// get_maximize_flags() must still be understood.
-class LegacyFakeWindow extends FakeWindow {
-    constructor(options) {
-        super(options);
-        this.get_maximize_flags = undefined;
-    }
-
-    get_maximized() { return this.maximized ? 1 : 0; }
-}
-
+// Shells from mutter 49 on expose the flags bitmask. Anything older would need
+// get_maximized(), which extensions.gnome.org rejects for a 49+ shell-version,
+// so the extension no longer claims those versions at all.
 class FakeWorkspace {
     constructor(manager, index) {
         this.manager = manager;
@@ -231,11 +224,24 @@ for (const model of [
     {spare: true, pruneOnMove: true},
     {spare: true, pruneOnMove: false},
     {spare: false, pruneOnMove: false},
-    // The same behaviour with the pre-mutter-51 maximize API.
-    {spare: true, pruneOnMove: true, windowClass: LegacyFakeWindow},
 ]) {
     check(model);
     console.log('ok', JSON.stringify(model));
 }
+
+// extensions.gnome.org checks the source statically: a call to an API the
+// declared shell-version no longer has is rejected even from a fallback branch.
+// Guard the one that already got the extension rejected. Comments are stripped
+// first so the code can still explain why the API is not used.
+for (const file of ['extension.js', 'prefs.js', 'workspaces.js']) {
+    const source = readFileSync(
+        new URL(`../extension/${file}`, import.meta.url), 'utf8');
+    const code = source.replace(/\/\/.*$/gm, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+
+    assert.ok(!/\bget_maximized\s*\(/.test(code),
+        `${file} calls get_maximized(), which mutter removed in 51`);
+}
+console.log('ok no removed maximize API');
 
 console.log('all workspace scenarios passed');

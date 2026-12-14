@@ -36,13 +36,11 @@ export function collect(workspaceManager, isMovable) {
     return {originIndex, occupied, entries};
 }
 
-// mutter replaced get_maximized() with get_maximize_flags() and dropped the old
-// one, so older shells only have the former and newer ones only the latter.
+// get_maximize_flags() is the only maximize API left: mutter deprecated the old
+// get_maximized in 49 and removed it in 51. The flags bitmask itself only
+// appeared in 49, which is why metadata.json claims 49 and newer.
 function isMaximized(window) {
-    if (typeof window.get_maximize_flags === 'function')
-        return Number(window.get_maximize_flags()) !== 0;
-
-    return Number(window.get_maximized()) !== 0;
+    return Number(window.get_maximize_flags()) !== 0;
 }
 
 export function findWindow(workspaceManager, id) {
