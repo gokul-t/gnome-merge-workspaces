@@ -39,9 +39,13 @@ touching your keymap, or left unbound for a remapper to drive.
 
 ## Requirements
 
-GNOME Shell 45 or newer. Developed and tested on GNOME Shell 51.2 (mutter 51)
-on Wayland; the workspace and window APIs it uses are guarded for the older
-shells in `shell-version`.
+GNOME Shell 49 or newer. Developed and tested on GNOME Shell 51.2 (mutter 51)
+on Wayland.
+
+49 is the floor because that is where mutter added
+`Meta.Window.get_maximize_flags()`, the only maximize API left; earlier shells
+would need `get_maximized()`, which mutter removed in 51 and which
+extensions.gnome.org rejects in any bundle that claims 49 or newer.
 
 ## Install
 

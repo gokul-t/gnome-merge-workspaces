@@ -5,10 +5,6 @@
   "url": "https://github.com/gokul-t/gnome-merge-workspaces",
   "settings-schema": "org.gnome.shell.extensions.merge-workspaces",
   "shell-version": [
-    "45",
-    "46",
-    "47",
-    "48",
     "49",
     "50",
     "51"
