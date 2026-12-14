@@ -3,6 +3,7 @@
   "description": "Piles every window onto the workspace you are on with one shortcut, then puts each window back on the workspace it came from when you press it again.",
   "uuid": "merge-workspaces@gokult",
   "url": "https://github.com/gokul-t/gnome-merge-workspaces",
+  "settings-schema": "org.gnome.shell.extensions.merge-workspaces",
   "shell-version": [
     "45",
     "46",
@@ -12,5 +13,5 @@
     "50",
     "51"
   ],
-  "version": 1
+  "version": 2
 }

@@ -46,18 +46,27 @@ cd "$(ghq root)/github.com/gokul-t/gnome-merge-workspaces"
 
 `install.sh` symlinks `extension/` into
 `~/.local/share/gnome-shell/extensions/merge-workspaces@gokult`, links the
-`merge-workspaces` helper into `~/.local/bin`, registers a shortcut and enables
-the extension.
+`merge-workspaces` helper into `~/.local/bin`, sets the toggle shortcut and
+enables the extension.
 
 **Log out and back in once.** A Wayland session cannot reload GNOME Shell in
 place, so a brand new extension directory is only picked up by a fresh shell.
 The extension is already marked enabled, so the shortcut works after the next
 login.
 
-### Choose the shortcut
+### Choose the shortcut in the GUI
 
-`Super+M` is the default. Pick your own while installing — re-running `install.sh`
-just updates the binding:
+The shortcut is an ordinary setting of the extension, so the Extensions app can
+edit it: open **Extensions** → **Merge Workspaces** → **gear icon**, click
+**Toggle merge**, then press the key combination you want.
+
+That dialog is the same one used at install time. `Esc` cancels, `Backspace`
+removes the shortcut, and a bare key (no `Ctrl`/`Alt`/`Super`/`Shift`) is
+refused so it cannot swallow a letter globally. The change applies immediately —
+GNOME re-registers the keybinding on the settings change, no logout needed.
+
+`Super+M` is the default. You can also set it from the command line; re-running
+`install.sh` just updates the binding:
 
 ```sh
 ./install.sh --binding '<Super>w'
@@ -68,15 +77,13 @@ just updates the binding:
 GNOME accepts the usual accelerator syntax: `<Super>`, `<Shift>`, `<Control>`,
 `<Alt>`, plus a key name such as `w`, `j`, `F5`, `space`, `comma`, `Page_Down`.
 
-Or skip the GNOME shortcut entirely and bind it wherever you like:
+Or leave it unbound and bind it wherever you like:
 
 ```sh
-./install.sh --no-binding     # removes any shortcut this script registered
+./install.sh --no-binding     # removes the shortcut for this extension
 ```
 
-Afterwards you can always change it in **Settings → Keyboard → View and
-Customize Shortcuts → Custom Shortcuts → Merge workspaces**, and `--no-cli`
-skips the `~/.local/bin` helper if you do not want it.
+`--no-cli` skips the `~/.local/bin` helper if you do not want it.
 
 ### Bind it from xremap
 
@@ -150,6 +157,18 @@ node test/workspaces.test.mjs
 
 The fake models mutter with and without dynamic-workspace pruning, so the
 restore path is exercised against both behaviours.
+
+The preferences dialog needs a display and real dconf, so it is tested by
+building the real widgets against a throwaway headless shell:
+
+```sh
+./test/prefs.sh        # drives the capture dialog: set, reject bare key,
+                       # Backspace disables, Esc cancels
+```
+
+It starts `gnome-shell --headless` in its own process group, session bus and
+`XDG_RUNTIME_DIR`, and kills only that group — never a compositor you are
+logged into.
 
 After editing, reload by disabling and enabling the extension if the shell
 already knows it:

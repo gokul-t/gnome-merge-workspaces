@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 #
 # Install the extension for the current user, link the `merge-workspaces`
-# helper and optionally register a GNOME custom shortcut.
+# helper and optionally set the toggle shortcut.
 #
 #   ./install.sh                              # shortcut Super+M
 #   ./install.sh --binding '<Super>w'         # your own shortcut
 #   ./install.sh --binding '<Super><Shift>j'
-#   ./install.sh --no-binding                 # no GNOME shortcut, bind it yourself
+#   ./install.sh --no-binding                 # unbound, bind it yourself
 #   ./install.sh --no-cli                     # skip ~/.local/bin/merge-workspaces
+#
+# The shortcut is the extension's own `toggle-shortcut` setting, so it can also
+# be changed later in the Extensions app (gear icon -> Merge Workspaces).
 #
 set -euo pipefail
 
@@ -18,12 +21,9 @@ DEST="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 BIN_NAME=merge-workspaces
 
-SLOT=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/merge-workspaces/
-ITEMS=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
-COMMAND="gdbus call --session \
---dest org.gnome.Shell \
---object-path /org/gnome/Shell/Extensions/MergeWorkspaces \
---method org.gnome.Shell.Extensions.MergeWorkspaces.Toggle"
+SHORTCUT_SCHEMA=org.gnome.shell.extensions.merge-workspaces
+SHORTCUT_KEY=toggle-shortcut
+LEGACY_SLOT=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/merge-workspaces/
 
 BINDING=${BINDING:-<Super>m}
 BIND=1
@@ -33,10 +33,13 @@ usage() {
     cat <<'EOF'
 Usage: ./install.sh [options]
 
-  -b, --binding KEY   register a GNOME custom shortcut (default: <Super>m)
-  -n, --no-binding    do not register a GNOME shortcut; bind it yourself
+  -b, --binding KEY   set the toggle shortcut (default: <Super>m)
+  -n, --no-binding    leave the shortcut unbound; bind it yourself
       --no-cli        skip the ~/.local/bin/merge-workspaces helper
   -h, --help          show this help
+
+The shortcut can also be changed later in the Extensions app:
+  Merge Workspaces -> gear icon
 
 Examples:
   ./install.sh --binding '<Super>w'
@@ -65,42 +68,35 @@ if [ ! -f "$EXT_SRC/metadata.json" ]; then
     exit 1
 fi
 
-drop_shortcut() {
-    dconf reset -f "$SLOT" 2>/dev/null || true
+# Earlier versions registered a GNOME custom shortcut that shelled out to
+# gdbus. The extension now owns the keybinding, so drop the old entry to avoid
+# firing the toggle twice.
+drop_legacy_shortcut() {
+    dconf reset -f "$LEGACY_SLOT" 2>/dev/null || true
 
+    local current
     current=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings)
     case "$current" in
-        *"$SLOT"*)
+        *"$LEGACY_SLOT"*)
             gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings \
                 "$(printf '%s' "$current" \
-                    | sed "s#'$SLOT', ##; s#, '$SLOT'##; s#\['$SLOT'\]#[]#")"
+                    | sed "s#'$LEGACY_SLOT', ##; s#, '$LEGACY_SLOT'##; s#\['$LEGACY_SLOT'\]#[]#")"
+            echo "migrated:  removed the old custom-shortcut entry"
             ;;
     esac
 }
 
-add_shortcut() {
-    current=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings)
-    case "$current" in
-        *"$SLOT"*) ;;
-        '@as []'|'[]'|'')
-            gsettings set org.gnome.settings-daemon.plugins.media-keys \
-                custom-keybindings "['$SLOT']"
-            ;;
-        *)
-            gsettings set org.gnome.settings-daemon.plugins.media-keys \
-                custom-keybindings "$(printf '%s' "$current" | sed "s#]#, '$SLOT']#")"
-            ;;
-    esac
+# 1. Compile the GSettings schema the extension and its preferences read.
+if [ -d "$EXT_SRC/schemas" ]; then
+    if command -v glib-compile-schemas >/dev/null 2>&1; then
+        glib-compile-schemas "$EXT_SRC/schemas"
+    else
+        echo "glib-compile-schemas not found; it ships with glib2." >&2
+        exit 1
+    fi
+fi
 
-    gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT" \
-        name "'Merge workspaces'"
-    gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT" \
-        command "'$COMMAND'"
-    gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT" \
-        binding "'$BINDING'"
-}
-
-# 1. Link the extension into the user extensions directory.
+# 2. Link the extension into the user extensions directory.
 mkdir -p "$(dirname "$DEST")"
 if [ -L "$DEST" ]; then
     rm "$DEST"
@@ -111,7 +107,7 @@ fi
 ln -s "$EXT_SRC" "$DEST"
 echo "extension: $DEST -> $EXT_SRC"
 
-# 2. Link the command helper used by remappers and scripts.
+# 3. Link the command helper used by remappers and scripts.
 if [ "$CLI" -eq 1 ]; then
     mkdir -p "$BIN_DIR"
     ln -sf "$SRC/bin/$BIN_NAME" "$BIN_DIR/$BIN_NAME"
@@ -122,16 +118,20 @@ if [ "$CLI" -eq 1 ]; then
     esac
 fi
 
-# 3. Register, update or remove the shortcut.
+# 4. Set or clear the shortcut through the extension's own schema, so the same
+#    key the preferences dialog edits is the one that changes.
+drop_legacy_shortcut
 if [ "$BIND" -eq 1 ]; then
-    add_shortcut
-    echo "shortcut:  $BINDING"
+    gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
+        "$SHORTCUT_KEY" "['$BINDING']"
+    echo "shortcut:  $BINDING (change it in the Extensions app or with --binding)"
 else
-    drop_shortcut
-    echo "shortcut:  none (bind it yourself, e.g. from xremap)"
+    gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
+        "$SHORTCUT_KEY" "[]"
+    echo "shortcut:  unbound (bind it yourself, e.g. from xremap)"
 fi
 
-# 4. Enable it. A brand new directory is only picked up by a fresh shell, and
+# 5. Enable it. A brand new directory is only picked up by a fresh shell, and
 #    Wayland cannot restart the shell in place, so a logout may be required.
 if command -v gnome-extensions >/dev/null 2>&1; then
     if ! gnome-extensions enable "$UUID" 2>/dev/null; then

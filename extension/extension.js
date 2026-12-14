@@ -7,16 +7,23 @@
 // Second press: move each window back to its original workspace, in the
 // original left-to-right order, and restore its floating geometry.
 //
+// The shortcut comes from the `toggle-shortcut` setting, which prefs.js edits
+// and which can also be written with gsettings. The same actions are exported
+// over D-Bus so a key remapper can trigger them without a shortcut.
+//
 // The state lives in this process only; disabling the extension restores the
 // windows instead of leaving them piled up.
 
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {collect, describe, mergeOnto, restoreAll} from './workspaces.js';
+
+const SHORTCUT_KEY = 'toggle-shortcut';
 
 const BUS_PATH = '/org/gnome/Shell/Extensions/MergeWorkspaces';
 const BUS_IFACE = 'org.gnome.Shell.Extensions.MergeWorkspaces';
@@ -37,6 +44,12 @@ export default class MergeWorkspacesExtension extends Extension {
     enable() {
         this._snapshot = null;
         this._exported = null;
+        this._bound = false;
+        this._settings = this.getSettings();
+        this._settingsChanged = this._settings.connect(
+            `changed::${SHORTCUT_KEY}`, () => this._bindShortcut());
+
+        this._bindShortcut();
         this._exportDbus();
     }
 
@@ -46,8 +59,34 @@ export default class MergeWorkspacesExtension extends Extension {
         if (this._snapshot)
             this._restore();
 
+        if (this._settingsChanged) {
+            this._settings.disconnect(this._settingsChanged);
+            this._settingsChanged = 0;
+        }
+
+        if (this._bound) {
+            Main.wm.removeKeybinding(SHORTCUT_KEY);
+            this._bound = false;
+        }
+
         this._unexportDbus();
         this._snapshot = null;
+        this._settings = null;
+    }
+
+    _bindShortcut() {
+        // Re-registering on every settings change keeps the shell's copy in
+        // sync with what the preferences dialog just wrote.
+        if (this._bound) {
+            Main.wm.removeKeybinding(SHORTCUT_KEY);
+            this._bound = false;
+        }
+
+        Main.wm.addKeybinding(SHORTCUT_KEY, this._settings,
+            Meta.KeyBindingFlags.NONE,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            () => this._toggle());
+        this._bound = true;
     }
 
     _exportDbus() {

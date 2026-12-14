@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.merge-workspaces"
+          path="/org/gnome/shell/extensions/merge-workspaces/">
+    <key name="toggle-shortcut" type="as">
+      <default>['&lt;Super&gt;m']</default>
+      <summary>Toggle merge shortcut</summary>
+      <description>
+        Shortcut that merges every workspace onto the current one, and restores
+        the windows when pressed again. An empty list leaves the shortcut
+        unbound, for binding it in a remapper instead.
+      </description>
+    </key>
+  </schema>
+</schemalist>
