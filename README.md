@@ -167,6 +167,30 @@ Methods: `Toggle`, `Merge`, `Restore`, `GetState`.
 - The snapshot is per shell process, so do not merge, log out, and expect the
   windows to be put back afterwards.
 
+## Packaging
+
+```sh
+make pack      # build/merge-workspaces@gokult.shell-extension.zip
+make verify    # fail if any file under extension/ is missing from the zip
+```
+
+`make pack` runs `verify` on the result. That check exists because
+`gnome-extensions pack` bundles only `extension.js`, `prefs.js`,
+`metadata.json` and stylesheets: any other module has to be named with
+`--extra-source`, and it says nothing when you forget. A bundle without
+`workspaces.js` installs happily and then fails to import. The Makefile derives
+the flags from `extension/*.js`, so adding a module is all it takes.
+
+Only `extension/` is packed, so `install.sh`, `bin/`, `test/` and `LICENSE` stay
+out of the bundle, as the review guidelines require. The schema ships as XML and
+the shell compiles it on install.
+
+The zip is what extensions.gnome.org wants: upload it with
+`gnome-extensions upload` (GNOME Shell 49+) or the form on the site. Re-uploading
+the same UUID publishes an update to the same listing. The site assigns the
+version number itself, which is why `metadata.json` has no `version` key; the
+git tags here are just GitHub releases and are unrelated to it.
+
 ## Development
 
 The workspace logic is deliberately separated from the shell glue
@@ -204,6 +228,7 @@ extension/prefs.js       Extensions app preferences page
 extension/schemas/       toggle-shortcut setting
 bin/merge-workspaces     helper for scripts and remappers
 test/                    unit tests plus the two headless-shell scripts
+Makefile                 packs the extension bundle and runs the test scripts
 ```
 
 After editing `extension.js`, `workspaces.js` or `prefs.js`, log out and back in
