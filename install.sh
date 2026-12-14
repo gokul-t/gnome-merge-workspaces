@@ -37,7 +37,7 @@ usage() {
     cat <<'EOF'
 Usage: ./install.sh [options]
 
-  -b, --binding KEY   set the toggle shortcut (default when unset: <Super>m)
+  -b, --binding KEY   set the toggle shortcut (unbound unless you pass this)
   -n, --no-binding    leave the shortcut unbound; bind it yourself
       --no-cli        skip the ~/.local/bin/merge-workspaces helper
   -h, --help          show this help
@@ -152,7 +152,7 @@ case "$BIND" in
         value=$(current_shortcut)
         case "$value" in
             '')
-                echo "shortcut:  default <Super>m"
+                echo "shortcut:  unbound (set one in the Extensions app, or pass --binding)"
                 ;;
             '@as []'|'[]')
                 echo "shortcut:  unbound (bind it in the Extensions app, or pass --binding)"

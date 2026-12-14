@@ -35,7 +35,7 @@ export default class MergeWorkspacesPreferences extends ExtensionPreferences {
 
         const row = new Adw.ActionRow({
             title: 'Toggle merge',
-            subtitle: 'Click to set a different key',
+            subtitle: 'Click to set a shortcut',
             activatable: true,
         });
 

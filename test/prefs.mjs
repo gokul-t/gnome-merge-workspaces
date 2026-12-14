@@ -115,11 +115,13 @@ const shortcutLabel = () => walk(row, w =>
 const disabledLabel = () => walk(row, w =>
     w instanceof Gtk.Label && w.label === 'Disabled' ? w : null);
 
-check('the row shows the default binding',
-    shortcutLabel()?.accelerator === '<Super>m',
-    shortcutLabel()?.accelerator ?? 'null');
-check('the "Disabled" label starts hidden',
-    disabledLabel()?.visible === false);
+check('the default leaves the shortcut unbound',
+    settings.get_strv('toggle-shortcut').length === 0,
+    JSON.stringify(settings.get_strv('toggle-shortcut')));
+check('the shortcut label starts hidden',
+    shortcutLabel()?.visible === false);
+check('the "Disabled" label starts visible',
+    disabledLabel()?.visible === true);
 
 const COMBINATION = Gtk.accelerator_name(Gdk.KEY_w,
     Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.SHIFT_MASK);

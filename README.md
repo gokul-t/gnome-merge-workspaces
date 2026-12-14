@@ -57,9 +57,14 @@ cd "$(ghq root)/github.com/gokul-t/gnome-merge-workspaces"
 
 `install.sh` compiles the settings schema, symlinks `extension/` into
 `~/.local/share/gnome-shell/extensions/merge-workspaces@gokult`, links the
-`merge-workspaces` helper into `~/.local/bin`, leaves the shortcut at its
-default (`Super+M`) and enables the extension. It never overwrites a shortcut
-you picked in the Extensions app — pass `--binding` if you want to change it.
+`merge-workspaces` helper into `~/.local/bin`, enables the extension and leaves
+the shortcut as it is: unbound on a fresh install, or whatever you picked in the
+Extensions app. Pass `--binding` to set one.
+
+The extension is also published on
+[extensions.gnome.org](https://extensions.gnome.org/extension/12351/merge-workspaces/),
+which installs just the extension and nothing else — no helper and no shortcut.
+Pick the key in the Extensions app after installing from there.
 
 **Log out and back in once.** A Wayland session cannot reload GNOME Shell in
 place, so a brand new extension directory is only picked up by a fresh shell.
@@ -76,9 +81,11 @@ merge**, then press the key combination you want.
 The change applies immediately: GNOME re-registers the keybinding when the
 setting changes, so no logout is needed to rebind.
 
-`Super+M` is the default. You can also set it from the command line; re-running
-`install.sh` with `--binding` updates the binding, and re-running it without
-leaves whatever you chose in the GUI alone:
+The shortcut ships unbound: there is no default key, so the extension cannot
+collide with a shortcut or a remapper mapping you already have. Set it in the
+GUI, or from the command line; re-running `install.sh` with `--binding` updates
+the binding, and re-running it without leaves whatever you chose in the GUI
+alone:
 
 ```sh
 ./install.sh --binding '<Super>w'
