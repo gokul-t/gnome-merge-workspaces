@@ -5,9 +5,8 @@ actually need side by side, then put everything back exactly where it was — al
 with one reversible shortcut.
 
 GNOME has no such toggle and no API a shell script could drive on Wayland, so
-this is a small GNOME Shell extension (≈200 lines of GJS). It owns no keybinding
-of its own: the shortcut is a normal GNOME custom shortcut, so you can rebind it
-from Settings or drive it from your own remapper.
+this is a small GNOME Shell extension (a few hundred lines of GJS, no
+dependencies).
 
 ```
   before            merged            restored
@@ -31,12 +30,20 @@ override-redirect windows are left alone. Dialogs follow their parent window.
 Minimized windows stay minimized.
 
 Disabling the extension while merged restores the windows first, so a session
-can never be left piled up.
+can never be left piled up. Toggling when only one workspace has windows is a
+no-op, and says so in a notification instead of pretending to merge.
+
+The extension owns the shortcut itself — it is a setting of the extension, not
+a GNOME custom shortcut — so it can be rebound from the Extensions app without
+touching your keymap, or left unbound for a remapper to drive.
+
+## Requirements
+
+GNOME Shell 45 or newer. Developed and tested on GNOME Shell 51.2 (mutter 51)
+on Wayland; the workspace and window APIs it uses are guarded for the older
+shells in `shell-version`.
 
 ## Install
-
-Requires GNOME Shell 45 or newer. Developed and tested on GNOME Shell 51.2,
-Wayland.
 
 ```sh
 ghq get https://github.com/gokul-t/gnome-merge-workspaces
@@ -44,10 +51,11 @@ cd "$(ghq root)/github.com/gokul-t/gnome-merge-workspaces"
 ./install.sh
 ```
 
-`install.sh` symlinks `extension/` into
+`install.sh` compiles the settings schema, symlinks `extension/` into
 `~/.local/share/gnome-shell/extensions/merge-workspaces@gokult`, links the
-`merge-workspaces` helper into `~/.local/bin`, sets the toggle shortcut and
-enables the extension.
+`merge-workspaces` helper into `~/.local/bin`, leaves the shortcut at its
+default (`Super+M`) and enables the extension. It never overwrites a shortcut
+you picked in the Extensions app — pass `--binding` if you want to change it.
 
 **Log out and back in once.** A Wayland session cannot reload GNOME Shell in
 place, so a brand new extension directory is only picked up by a fresh shell.
@@ -56,17 +64,17 @@ login.
 
 ### Choose the shortcut in the GUI
 
-The shortcut is an ordinary setting of the extension, so the Extensions app can
-edit it: open **Extensions** → **Merge Workspaces** → **gear icon**, click
-**Toggle merge**, then press the key combination you want.
+Open **Extensions** → **Merge Workspaces** → **gear icon**, click **Toggle
+merge**, then press the key combination you want.
 
-That dialog is the same one used at install time. `Esc` cancels, `Backspace`
-removes the shortcut, and a bare key (no `Ctrl`/`Alt`/`Super`/`Shift`) is
-refused so it cannot swallow a letter globally. The change applies immediately —
-GNOME re-registers the keybinding on the settings change, no logout needed.
+`Esc` cancels, `Backspace` removes the shortcut, and a bare key (no
+`Ctrl`/`Alt`/`Super`/`Shift`) is refused so it cannot swallow a letter globally.
+The change applies immediately: GNOME re-registers the keybinding when the
+setting changes, so no logout is needed to rebind.
 
 `Super+M` is the default. You can also set it from the command line; re-running
-`install.sh` just updates the binding:
+`install.sh` with `--binding` updates the binding, and re-running it without
+leaves whatever you chose in the GUI alone:
 
 ```sh
 ./install.sh --binding '<Super>w'
@@ -83,7 +91,8 @@ Or leave it unbound and bind it wherever you like:
 ./install.sh --no-binding     # removes the shortcut for this extension
 ```
 
-`--no-cli` skips the `~/.local/bin` helper if you do not want it.
+`--no-cli` skips the `~/.local/bin` helper if you do not want it. Run
+`./install.sh --help` for the full list.
 
 ### Bind it from xremap
 
@@ -102,16 +111,27 @@ application has focus. xremap older than 0.10 spells it
 `launch: ["merge-workspaces"]`.
 
 Install with `--no-binding` if you bind it here, so the key is not registered
-both in xremap and as a GNOME shortcut.
+both in xremap and as an extension shortcut.
 
 If `~/.local/bin` is not in the `PATH` that xremap sees, use the absolute path
 `~/.local/bin/merge-workspaces`.
+
+## Update
+
+```sh
+git pull
+./install.sh          # re-links, recompiles the schema, keeps your binding
+```
+
+Then log out and back in: a running shell keeps the code it loaded, and
+`gnome-extensions disable/enable` does not re-import changed files. Only
+settings — including the shortcut — take effect without a login.
 
 ## Use
 
 | Situation | What to do |
 |---|---|
-| Editor on workspace 1, terminal on workspace 3, need both | press the shortcut, drag the terminal next to the editor (or `Ctrl+Super+h`/`l`, or your tiling extension) |
+| Editor on workspace 1, terminal on workspace 3, need both | press the shortcut, then drag the terminal next to the editor (or use your tiling shortcut) |
 | Done pairing | press the shortcut again — everything returns |
 | One window only | `Super+Shift+Page_Up` / `Page_Down` moves just that window; no merge needed |
 
@@ -144,6 +164,8 @@ Methods: `Toggle`, `Merge`, `Restore`, `GetState`.
 - Maximized, fullscreen and tiled windows keep the window manager's geometry;
   only floating windows get their old frame back.
 - Nothing is persisted across a logout: the snapshot lives in the shell process.
+- The snapshot is per shell process, so do not merge, log out, and expect the
+  windows to be put back afterwards.
 
 ## Development
 
@@ -158,10 +180,10 @@ node test/workspaces.test.mjs
 The fake models mutter with and without dynamic-workspace pruning, so the
 restore path is exercised against both behaviours.
 
-Two more scripts run the extension against a real `gnome-shell --headless`, each
-in its own session bus, runtime dir, config home, data home and dconf database,
-as its own process group — they cannot see or write to the session you are
-logged into:
+Two more scripts run the real thing against a real `gnome-shell --headless`,
+each in its own session bus, runtime dir, config home, data home and dconf
+database, as its own process group — they cannot read or write the session you
+are logged into:
 
 ```sh
 ./test/smoke.sh    # loads the extension, opens a real window, calls Toggle
@@ -170,21 +192,22 @@ logged into:
 
 `smoke.sh` is the one that catches shell API drift: `collect()` runs over live
 `Meta.Window` objects, so a renamed method shows up as a failed D-Bus call
-(`window.get_maximized is not a function`) instead of a shortcut that silently
-does nothing.
+(`window.get_maximized is not a function`) instead of as a shortcut that
+silently does nothing.
 
-After editing, reload by disabling and enabling the extension if the shell
-already knows it:
+Layout:
 
-```sh
-gnome-extensions disable merge-workspaces@gokult
-gnome-extensions enable merge-workspaces@gokult
+```
+extension/extension.js   shell glue: keybinding, D-Bus, notifications
+extension/workspaces.js  collect/merge/restore, no shell imports
+extension/prefs.js       Extensions app preferences page
+extension/schemas/       toggle-shortcut setting
+bin/merge-workspaces     helper for scripts and remappers
+test/                    unit tests plus the two headless-shell scripts
 ```
 
-That only re-runs `enable()`. Changed code is **not** re-imported (verified on
-GNOME Shell 51), so after editing `extension.js`, `workspaces.js` or `prefs.js`
-log out and back in — or test with `./test/smoke.sh`, which always starts a
-fresh shell.
+After editing `extension.js`, `workspaces.js` or `prefs.js`, log out and back in
+to load the new code.
 
 Log errors with:
 
@@ -192,7 +215,8 @@ Log errors with:
 journalctl --user -f -o cat | grep -i merge-workspaces
 ```
 
-Uninstall with `./uninstall.sh`.
+Uninstall with `./uninstall.sh`, which drops both symlinks and the extension's
+settings (including the shortcut).
 
 ## License
 

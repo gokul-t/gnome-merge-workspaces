@@ -25,18 +25,25 @@ SHORTCUT_SCHEMA=org.gnome.shell.extensions.merge-workspaces
 SHORTCUT_KEY=toggle-shortcut
 LEGACY_SLOT=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/merge-workspaces/
 
-BINDING=${BINDING:-<Super>m}
-BIND=1
+# Default to touching nothing: a fresh install falls back to the schema default
+# (<Super>m), and re-running after a `git pull` keeps whatever the user picked in
+# the Extensions app.
+BINDING=${BINDING:-}
+BIND=0
 CLI=1
+EXPLICIT=0
 
 usage() {
     cat <<'EOF'
 Usage: ./install.sh [options]
 
-  -b, --binding KEY   set the toggle shortcut (default: <Super>m)
+  -b, --binding KEY   set the toggle shortcut (default when unset: <Super>m)
   -n, --no-binding    leave the shortcut unbound; bind it yourself
       --no-cli        skip the ~/.local/bin/merge-workspaces helper
   -h, --help          show this help
+
+Without --binding or --no-binding, an existing shortcut is left alone, so
+re-running after `git pull` does not undo a choice made in the Extensions app.
 
 The shortcut can also be changed later in the Extensions app:
   Merge Workspaces -> gear icon
@@ -56,12 +63,17 @@ while [ $# -gt 0 ]; do
             BIND=1
             shift 2
             ;;
-        -n|--no-binding) BIND=0; shift ;;
+        -n|--no-binding) BIND=-1; shift ;;
         --no-cli) CLI=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+# `BINDING=... ./install.sh` is the older way of setting the same thing.
+if [ -n "$BINDING" ]; then
+    BIND=1
+fi
 
 if [ ! -f "$EXT_SRC/metadata.json" ]; then
     echo "extension/metadata.json is missing; run this from the repository." >&2
@@ -119,17 +131,39 @@ if [ "$CLI" -eq 1 ]; then
 fi
 
 # 4. Set or clear the shortcut through the extension's own schema, so the same
-#    key the preferences dialog edits is the one that changes.
+#    key the preferences dialog edits is the one that changes. BIND is 0 when the
+#    caller did not ask for anything, in which case the current value is kept.
 drop_legacy_shortcut
-if [ "$BIND" -eq 1 ]; then
-    gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
-        "$SHORTCUT_KEY" "['$BINDING']"
-    echo "shortcut:  $BINDING (change it in the Extensions app or with --binding)"
-else
-    gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
-        "$SHORTCUT_KEY" "[]"
-    echo "shortcut:  unbound (bind it yourself, e.g. from xremap)"
-fi
+current_shortcut() {
+    gsettings --schemadir "$EXT_SRC/schemas" get "$SHORTCUT_SCHEMA" "$SHORTCUT_KEY" 2>/dev/null
+}
+case "$BIND" in
+    1)
+        gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
+            "$SHORTCUT_KEY" "['$BINDING']"
+        echo "shortcut:  $BINDING (change it in the Extensions app or with --binding)"
+        ;;
+    -1)
+        gsettings --schemadir "$EXT_SRC/schemas" set "$SHORTCUT_SCHEMA" \
+            "$SHORTCUT_KEY" "[]"
+        echo "shortcut:  unbound (bind it yourself, e.g. from xremap)"
+        ;;
+    *)
+        value=$(current_shortcut)
+        case "$value" in
+            '')
+                echo "shortcut:  default <Super>m"
+                ;;
+            '@as []'|'[]')
+                echo "shortcut:  unbound (bind it in the Extensions app, or pass --binding)"
+                ;;
+            *)
+                echo "shortcut:  $value"
+                echo "           kept; pass --binding to change it"
+                ;;
+        esac
+        ;;
+esac
 
 # 5. Enable it. A brand new directory is only picked up by a fresh shell, and
 #    Wayland cannot restart the shell in place, so a logout may be required.
