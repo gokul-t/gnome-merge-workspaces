@@ -17,7 +17,8 @@ class FakeWindow {
 
     get_id() { return this.id; }
     get_frame_rect() { return {...this.rect}; }
-    get_maximized() { return this.maximized ? 1 : 0; }
+    // mutter 51: get_maximized() was removed in favour of the flags bitmask.
+    get_maximize_flags() { return this.maximized ? 3 : 0; }
     is_fullscreen() { return this.fullscreen; }
     get_workspace() { return this.workspace; }
     get_wm_class() { return 'app'; }
@@ -26,6 +27,17 @@ class FakeWindow {
         this.rect = {x, y, width: w, height: h};
         this.moved = true;
     }
+}
+
+// Shells before mutter 51 only expose the old API; a window that has no
+// get_maximize_flags() must still be understood.
+class LegacyFakeWindow extends FakeWindow {
+    constructor(options) {
+        super(options);
+        this.get_maximize_flags = undefined;
+    }
+
+    get_maximized() { return this.maximized ? 1 : 0; }
 }
 
 class FakeWorkspace {
@@ -97,12 +109,12 @@ class FakeManager {
 
 const isMovable = w => !w.fullscreen || true;
 
-function build({count, active, spare, pruneOnMove, plan}) {
+function build({count, active, spare, pruneOnMove, plan, windowClass = FakeWindow}) {
     const manager = new FakeManager({count, active, spare, pruneOnMove});
     const windows = [];
     plan.forEach((perWorkspace, index) => {
         for (const spec of perWorkspace) {
-            const window = new FakeWindow(spec);
+            const window = new windowClass(spec);
             manager.add(index, window);
             windows.push({window, index, spec});
         }
@@ -219,6 +231,8 @@ for (const model of [
     {spare: true, pruneOnMove: true},
     {spare: true, pruneOnMove: false},
     {spare: false, pruneOnMove: false},
+    // The same behaviour with the pre-mutter-51 maximize API.
+    {spare: true, pruneOnMove: true, windowClass: LegacyFakeWindow},
 ]) {
     check(model);
     console.log('ok', JSON.stringify(model));

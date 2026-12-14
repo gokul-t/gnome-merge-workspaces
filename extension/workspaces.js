@@ -27,13 +27,22 @@ export function collect(workspaceManager, isMovable) {
                 y: rect.y,
                 width: rect.width,
                 height: rect.height,
-                maximized: Number(window.get_maximized()) !== 0,
+                maximized: isMaximized(window),
                 fullscreen: window.is_fullscreen(),
             });
         }
     }
 
     return {originIndex, occupied, entries};
+}
+
+// mutter replaced get_maximized() with get_maximize_flags() and dropped the old
+// one, so older shells only have the former and newer ones only the latter.
+function isMaximized(window) {
+    if (typeof window.get_maximize_flags === 'function')
+        return Number(window.get_maximize_flags()) !== 0;
+
+    return Number(window.get_maximized()) !== 0;
 }
 
 export function findWindow(workspaceManager, id) {
@@ -108,7 +117,7 @@ export function canRestoreGeometry(window, entry) {
     // Maximized, fullscreen and tiled windows own their geometry; putting the
     // old frame back would fight the window manager.
     return !entry.maximized && !entry.fullscreen &&
-        Number(window.get_maximized()) === 0 && !window.is_fullscreen();
+        !isMaximized(window) && !window.is_fullscreen();
 }
 
 export function describe(workspaceManager, isMovable) {

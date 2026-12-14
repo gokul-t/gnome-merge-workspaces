@@ -158,17 +158,20 @@ node test/workspaces.test.mjs
 The fake models mutter with and without dynamic-workspace pruning, so the
 restore path is exercised against both behaviours.
 
-The preferences dialog needs a display and real dconf, so it is tested by
-building the real widgets against a throwaway headless shell:
+Two more scripts run the extension against a real `gnome-shell --headless`, each
+in its own session bus, runtime dir, config home, data home and dconf database,
+as its own process group — they cannot see or write to the session you are
+logged into:
 
 ```sh
-./test/prefs.sh        # drives the capture dialog: set, reject bare key,
-                       # Backspace disables, Esc cancels
+./test/smoke.sh    # loads the extension, opens a real window, calls Toggle
+./test/prefs.sh    # builds the real prefs widgets, drives the shortcut dialog
 ```
 
-It starts `gnome-shell --headless` in its own process group, session bus and
-`XDG_RUNTIME_DIR`, and kills only that group — never a compositor you are
-logged into.
+`smoke.sh` is the one that catches shell API drift: `collect()` runs over live
+`Meta.Window` objects, so a renamed method shows up as a failed D-Bus call
+(`window.get_maximized is not a function`) instead of a shortcut that silently
+does nothing.
 
 After editing, reload by disabling and enabling the extension if the shell
 already knows it:
@@ -177,6 +180,11 @@ already knows it:
 gnome-extensions disable merge-workspaces@gokult
 gnome-extensions enable merge-workspaces@gokult
 ```
+
+That only re-runs `enable()`. Changed code is **not** re-imported (verified on
+GNOME Shell 51), so after editing `extension.js`, `workspaces.js` or `prefs.js`
+log out and back in — or test with `./test/smoke.sh`, which always starts a
+fresh shell.
 
 Log errors with:
 
