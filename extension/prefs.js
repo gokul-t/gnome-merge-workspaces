@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: MIT
+//
+// Preferences page: the toggle shortcut is captured here instead of being a
+// GNOME custom shortcut, so it can be changed without a keymap editor.
+
 import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
 import Gtk from 'gi://Gtk';
